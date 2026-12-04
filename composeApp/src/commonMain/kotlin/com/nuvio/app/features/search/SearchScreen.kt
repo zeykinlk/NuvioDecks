@@ -116,6 +116,7 @@ fun SearchScreen(
     val coroutineScope = rememberCoroutineScope()
     var isSearchFocused by remember { mutableStateOf(false) }
     val controllerFocusedNodeId by com.nuvio.app.controller.ControllerFocusEngine.focusedNodeId.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
 
     fun focusSearchInputAndOpenKeyboard(fromAutoFocus: Boolean) {
         com.nuvio.app.controller.ControllerFocusEngine.focusNodeById("search_input_field", triggerScroll = false)
@@ -136,6 +137,14 @@ fun SearchScreen(
                 delay(16)
             }
             com.nuvio.app.controller.PlatformVirtualKeyboard.show(fromAutoFocus = fromAutoFocus)
+            // In-app keyboard (Linux / Steam Deck). Only on an explicit request (A / Y),
+            // never from the automatic focus, so it cannot pop up while just browsing.
+            if (!fromAutoFocus) {
+                com.nuvio.app.controller.OnScreenKeyboard.open(
+                    getText = { query },
+                    setText = { query = it },
+                )
+            }
         }
     }
 
@@ -155,12 +164,14 @@ fun SearchScreen(
             runCatching { focusRequester.requestFocus() }
         }
         onDispose {
+            com.nuvio.app.controller.OnScreenKeyboard.close()
             com.nuvio.app.controller.PlatformVirtualKeyboard.registerInputFocusRestorer(null)
         }
     }
 
     ScreenActivityEffect(listState) { screenActive ->
         if (!screenActive) {
+            com.nuvio.app.controller.OnScreenKeyboard.close()
             isSearchFocused = false
             focusRequester.freeFocus()
             listState.stopScroll()
@@ -190,7 +201,6 @@ fun SearchScreen(
     val watchedUiState by WatchedRepository.uiState.collectAsStateWithLifecycle()
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
-    var query by rememberSaveable { mutableStateOf("") }
     var lastRequestedQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var observedOfflineState by remember { mutableStateOf(false) }
     val discoverInFocus by remember(query, listState) {
