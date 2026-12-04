@@ -26,7 +26,15 @@
              modifier = Modifier
 --- a/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchScreen.kt
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchScreen.kt
-@@ -116,6 +116,7 @@
+@@ -20,6 +20,7 @@
+ import androidx.compose.foundation.lazy.rememberLazyListState
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.Close
++import androidx.compose.material.icons.rounded.Keyboard
+ import androidx.compose.material3.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+@@ -116,6 +117,7 @@
      val coroutineScope = rememberCoroutineScope()
      var isSearchFocused by remember { mutableStateOf(false) }
      val controllerFocusedNodeId by com.nuvio.app.controller.ControllerFocusEngine.focusedNodeId.collectAsStateWithLifecycle()
@@ -34,7 +42,7 @@
  
      fun focusSearchInputAndOpenKeyboard(fromAutoFocus: Boolean) {
          com.nuvio.app.controller.ControllerFocusEngine.focusNodeById("search_input_field", triggerScroll = false)
-@@ -136,6 +137,14 @@
+@@ -136,6 +138,14 @@
                  delay(16)
              }
              com.nuvio.app.controller.PlatformVirtualKeyboard.show(fromAutoFocus = fromAutoFocus)
@@ -49,7 +57,7 @@
          }
      }
  
-@@ -155,12 +164,14 @@
+@@ -155,12 +165,14 @@
              runCatching { focusRequester.requestFocus() }
          }
          onDispose {
@@ -64,7 +72,7 @@
              isSearchFocused = false
              focusRequester.freeFocus()
              listState.stopScroll()
-@@ -190,7 +201,6 @@
+@@ -190,7 +202,6 @@
      val watchedUiState by WatchedRepository.uiState.collectAsStateWithLifecycle()
      val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
      val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
@@ -72,6 +80,53 @@
      var lastRequestedQuery by rememberSaveable { mutableStateOf<String?>(null) }
      var observedOfflineState by remember { mutableStateOf(false) }
      val discoverInFocus by remember(query, listState) {
+@@ -393,19 +404,34 @@
+                                 .onFocusChanged {
+                                     isSearchFocused = it.isFocused
+                                 },
+-                            trailingContent = if (query.isNotEmpty()) {
++                            trailingContent = if (query.isNotEmpty() || com.nuvio.app.controller.OnScreenKeyboard.isSupported) {
+                                 {
+-                                    IconButton(
+-                                        onClick = {
+-                                            query = ""
+-                                            SearchRepository.clear()
+-                                        },
+-                                    ) {
+-                                        Icon(
+-                                            imageVector = Icons.Rounded.Close,
+-                                            contentDescription = stringResource(Res.string.compose_search_clear),
+-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+-                                        )
++                                    Row {
++                                        if (com.nuvio.app.controller.OnScreenKeyboard.isSupported) {
++                                            IconButton(
++                                                onClick = { focusSearchInputAndOpenKeyboard(fromAutoFocus = false) },
++                                            ) {
++                                                Icon(
++                                                    imageVector = Icons.Rounded.Keyboard,
++                                                    contentDescription = "Keyboard",
++                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
++                                                )
++                                            }
++                                        }
++                                        if (query.isNotEmpty()) {
++                                            IconButton(
++                                                onClick = {
++                                                    query = ""
++                                                    SearchRepository.clear()
++                                                },
++                                            ) {
++                                                Icon(
++                                                    imageVector = Icons.Rounded.Close,
++                                                    contentDescription = stringResource(Res.string.compose_search_clear),
++                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
++                                                )
++                                            }
++                                        }
+                                     }
+                                 }
+                             } else {
 --- a/composeApp/src/desktopMain/kotlin/com/nuvio/app/Main.kt
 +++ b/composeApp/src/desktopMain/kotlin/com/nuvio/app/Main.kt
 @@ -22,6 +22,7 @@
@@ -86,12 +141,23 @@
      AutoSyncPreferencesDesktop.initialize()
      DiscordPresenceManager.start()
      WindowsControllerService.startIfNeeded()
-+    OnScreenKeyboard.isSupported = DesktopHostOs.current != DesktopHostOs.WINDOWS ||
-+        System.getProperty("nuvio.osk") == "true" ||
-+        System.getenv("NUVIO_OSK") == "1"
++    // On by default on every desktop OS. Opt out with NUVIO_OSK=0 or -Dnuvio.osk=false.
++    OnScreenKeyboard.isSupported = System.getProperty("nuvio.osk") != "false" &&
++        System.getenv("NUVIO_OSK") != "0"
  
      application {
          val appIconState by AppIconRepository.state.collectAsState()
+--- a/composeApp/src/desktopMain/kotlin/com/nuvio/app/controller/PlatformVirtualKeyboard.desktop.kt
++++ b/composeApp/src/desktopMain/kotlin/com/nuvio/app/controller/PlatformVirtualKeyboard.desktop.kt
+@@ -7,6 +7,8 @@
+     actual var isKeyboardActive: Boolean = false
+ 
+     actual fun show(fromAutoFocus: Boolean) {
++        // The search field uses the in-app keyboard; never open the OS one on top of it.
++        if (OnScreenKeyboard.isSupported && ControllerFocusEngine.focusedNodeId.value == "search_input_field") return
+         if (DesktopHostOs.current != DesktopHostOs.WINDOWS) return
+         WindowsVirtualKeyboardManager.showKeyboard(fromAutoFocus = fromAutoFocus)
+     }
 --- /dev/null
 +++ b/composeApp/src/commonMain/kotlin/com/nuvio/app/controller/OnScreenKeyboard.kt
 @@ -0,0 +1,362 @@
