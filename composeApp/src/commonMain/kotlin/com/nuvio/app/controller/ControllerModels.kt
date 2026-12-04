@@ -162,6 +162,13 @@ object ControllerManager {
     }
 
     fun dispatchEvent(event: ControllerEvent) {
+        // While the in-app keyboard is open it owns the controller: nothing reaches the focus
+        // engine or any other observer, so keys cannot move focus or trigger actions behind it.
+        if (OnScreenKeyboard.isOpen.value) {
+            notifyControllerInput()
+            OnScreenKeyboard.handleEvent(event)
+            return
+        }
         val wokeUp = notifyControllerInput()
         if (wokeUp && event is ControllerEvent.Navigate) {
             // First movement wakes the app into controller mode without moving the selection

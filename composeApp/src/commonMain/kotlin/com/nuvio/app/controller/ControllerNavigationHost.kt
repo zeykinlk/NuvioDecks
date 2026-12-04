@@ -175,6 +175,7 @@ fun ControllerNavigationHost(
 
 @Composable
 fun BoxScope.ControllerMainOverlay(currentRoute: Any?) {
+    OnScreenKeyboardOverlay()
     if (currentRoute !is PlayerRoute) {
         ControllerHintToolbar(
             modifier = Modifier
