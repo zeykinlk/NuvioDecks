@@ -22,6 +22,7 @@ import androidx.compose.ui.window.rememberWindowState
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.deeplink.handleAppUrl
 import com.nuvio.app.controller.DesktopControllerWindowHost
+import com.nuvio.app.controller.OnScreenKeyboard
 import com.nuvio.app.controller.WindowsControllerService
 import com.nuvio.app.core.diagnostics.SentryInitializer
 import com.nuvio.app.core.ui.NuvioTheme
@@ -80,6 +81,9 @@ fun main(args: Array<String>) {
     AutoSyncPreferencesDesktop.initialize()
     DiscordPresenceManager.start()
     WindowsControllerService.startIfNeeded()
+    OnScreenKeyboard.isSupported = DesktopHostOs.current != DesktopHostOs.WINDOWS ||
+        System.getProperty("nuvio.osk") == "true" ||
+        System.getenv("NUVIO_OSK") == "1"
 
     application {
         val appIconState by AppIconRepository.state.collectAsState()
