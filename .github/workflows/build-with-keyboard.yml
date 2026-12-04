@@ -32,8 +32,11 @@ jobs:
         shell: bash
         run: |
           set -e
-          if git apply --ignore-whitespace --check patches/onscreen-keyboard.patch; then
-            git apply --ignore-whitespace patches/onscreen-keyboard.patch
+          PATCH=patches/onscreen-keyboard.patch
+          if git apply --ignore-whitespace --reverse --check "$PATCH" 2>/dev/null; then
+            echo "O teclado ja esta no codigo deste fork. Nada a aplicar."
+          elif git apply --ignore-whitespace --check "$PATCH"; then
+            git apply --ignore-whitespace "$PATCH"
             echo "Patch do teclado aplicado."
           else
             echo "::error::O patch nao aplica nesta versao do codigo (o autor mexeu nos mesmos arquivos). Envie este log para gerar um patch novo."
