@@ -32,11 +32,20 @@ jobs:
         shell: bash
         run: |
           set -e
-          PATCH=patches/onscreen-keyboard.patch
-          if git apply --ignore-whitespace --reverse --check "$PATCH" 2>/dev/null; then
-            echo "O teclado ja esta no codigo deste fork. Nada a aplicar."
-          elif git apply --ignore-whitespace --check "$PATCH"; then
-            git apply --ignore-whitespace "$PATCH"
+          # Sempre parte dos arquivos originais do autor, para o patch aplicar mesmo que
+          # o fork ainda tenha uma versao antiga do teclado commitada.
+          git fetch --depth=1 https://github.com/kllakm/NuvioDeck.git Dev
+          FILES="
+          composeApp/src/commonMain/kotlin/com/nuvio/app/controller/ControllerModels.kt
+          composeApp/src/commonMain/kotlin/com/nuvio/app/controller/ControllerNavigationHost.kt
+          composeApp/src/commonMain/kotlin/com/nuvio/app/features/search/SearchScreen.kt
+          composeApp/src/desktopMain/kotlin/com/nuvio/app/Main.kt
+          composeApp/src/desktopMain/kotlin/com/nuvio/app/controller/PlatformVirtualKeyboard.desktop.kt
+          "
+          git checkout FETCH_HEAD -- $FILES
+          rm -f composeApp/src/commonMain/kotlin/com/nuvio/app/controller/OnScreenKeyboard.kt
+          if git apply --ignore-whitespace --check patches/onscreen-keyboard.patch; then
+            git apply --ignore-whitespace patches/onscreen-keyboard.patch
             echo "Patch do teclado aplicado."
           else
             echo "::error::O patch nao aplica nesta versao do codigo (o autor mexeu nos mesmos arquivos). Envie este log para gerar um patch novo."
